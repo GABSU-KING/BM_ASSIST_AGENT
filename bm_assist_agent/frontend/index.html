@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BM Assist Agent - 기업금융 BM 보조 AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+KR:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Noto Sans KR','Inter','sans-serif'] },
+                }
+            }
+        }
+    </script>
+    <style>
+        * { scrollbar-width: thin; scrollbar-color: #93c5fd #f1f5f9; }
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #93c5fd; border-radius: 3px; }
+
+        @keyframes blink-agent {
+            0%, 100% { box-shadow: 0 0 0 rgba(59,130,246,0); }
+            50% { box-shadow: 0 0 10px rgba(59,130,246,0.4); }
+        }
+        .agent-active {
+            animation: blink-agent 0.7s ease-in-out 4;
+            background: #dbeafe !important;
+            color: #1d4ed8 !important;
+            border-color: #3b82f6 !important;
+        }
+        .agent-used {
+            background: #eff6ff !important;
+            color: #1e40af !important;
+            border-color: #60a5fa !important;
+        }
+        @keyframes fadeInUp { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+        .fade-in-up { animation: fadeInUp 0.35s ease-out; }
+        @keyframes pulse-dot { 0%,100%{transform:scale(1);} 50%{transform:scale(1.4);} }
+        .pulse-dot { animation: pulse-dot 1.2s infinite; }
+
+        .markdown-body { font-size: 0.75rem; line-height: 1.6; }
+        .markdown-body table { width:100%; border-collapse:collapse; margin:8px 0; font-size:0.7rem; }
+        .markdown-body th { background:#eff6ff; color:#1e40af; padding:5px 8px; text-align:left; border:1px solid #bfdbfe; font-weight:600; }
+        .markdown-body td { padding:4px 8px; border:1px solid #e2e8f0; color:#334155; }
+        .markdown-body tr:nth-child(even) td { background:#f8fafc; }
+        .markdown-body h2 { color:#1d4ed8; font-size:0.85rem; font-weight:700; margin:12px 0 4px; padding-bottom:4px; border-bottom:2px solid #bfdbfe; }
+        .markdown-body h3 { color:#2563eb; font-size:0.8rem; font-weight:600; margin:10px 0 4px; }
+        .markdown-body p { color:#334155; margin:4px 0; }
+        .markdown-body ul, .markdown-body ol { color:#334155; margin:4px 0 4px 16px; }
+        .markdown-body li { margin:2px 0; }
+        .markdown-body strong { color:#0f172a; }
+        .markdown-body a { color:#2563eb; text-decoration:underline; }
+        .markdown-body code { background:#f1f5f9; color:#7c3aed; padding:1px 4px; border-radius:3px; font-size:0.85em; }
+
+        .status-green { background:#22c55e; box-shadow:0 0 6px #22c55e60; }
+        .status-yellow { background:#eab308; box-shadow:0 0 6px #eab30860; }
+        .status-red { background:#ef4444; box-shadow:0 0 6px #ef444460; }
+        .status-black { background:#94a3b8; }
+
+        .loading-dots span { animation: pulse-dot 1.4s infinite; }
+        .loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+        .loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+        .flow-connector { color: #d1d5db; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans min-h-screen">
+
+<!-- Header -->
+<header class="bg-white border-b border-gray-200 px-6 py-3 flex items-center justify-between shadow-sm">
+    <div class="flex items-center gap-3">
+        <div class="w-9 h-9 bg-blue-600 rounded-lg flex items-center justify-center">
+            <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+        </div>
+        <div>
+            <h1 class="text-base font-bold text-gray-900">BM Assist Agent</h1>
+            <p class="text-[10px] text-gray-400 tracking-wide">기업금융 BM 보조 에이전틱 AI</p>
+        </div>
+    </div>
+    <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-green-500 pulse-dot"></span>
+        <span class="text-xs text-green-600 font-medium">Online</span>
+    </div>
+</header>
+
+<!-- Main 3-Column Layout -->
+<div class="flex h-[calc(100vh-52px)]">
+
+    <!-- ===== Left Panel ===== -->
+    <aside id="leftPanel" class="w-[272px] min-w-[272px] bg-white border-r border-gray-200 overflow-y-auto">
+        <div class="p-4 border-b border-gray-100 flex items-center justify-between">
+            <h2 class="text-xs font-semibold text-blue-600 uppercase tracking-wider flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                기업 정보
+            </h2>
+            <button onclick="resetLeftPanel()" title="초기화" class="w-6 h-6 flex items-center justify-center rounded-md hover:bg-gray-100 text-gray-400 hover:text-blue-500 transition-colors">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            </button>
+        </div>
+
+        <div class="p-4 space-y-3">
+            <div class="bg-gray-50 rounded-xl p-3.5 space-y-3 border border-gray-100">
+                <div>
+                    <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">기업명</label>
+                    <p id="companyName" class="text-sm font-semibold text-gray-900 mt-0.5">-</p>
+                </div>
+                <div>
+                    <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">사업자등록번호</label>
+                    <p id="bizNumber" class="text-sm font-mono text-gray-600 mt-0.5">-</p>
+                </div>
+                <div>
+                    <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">사업자상태</label>
+                    <div class="flex items-center gap-2 mt-1">
+                        <span id="bizStatusDot" class="w-3 h-3 rounded-full status-black inline-block"></span>
+                        <span id="bizStatusLabel" class="text-sm text-gray-600">미조회</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-gray-50 rounded-xl p-3.5 space-y-3 border border-gray-100">
+                <div>
+                    <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">업종코드</label>
+                    <p id="industryCode" class="text-sm font-mono text-gray-600 mt-0.5">-</p>
+                </div>
+                <div>
+                    <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">업종명 (KSIC 11차)</label>
+                    <p id="industryName" class="text-sm text-gray-700 mt-0.5 font-medium">-</p>
+                </div>
+                <div>
+                    <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">대분류</label>
+                    <p id="industryMajor" class="text-xs text-blue-600 mt-0.5">-</p>
+                </div>
+            </div>
+
+            <div id="extraInfo" class="bg-gray-50 rounded-xl p-3.5 space-y-2 border border-gray-100 hidden">
+                <div>
+                    <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">대표자</label>
+                    <p id="ceoName" class="text-sm text-gray-700 mt-0.5">-</p>
+                </div>
+                <div>
+                    <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">설립일</label>
+                    <p id="estDate" class="text-sm text-gray-600 mt-0.5">-</p>
+                </div>
+                <div>
+                    <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">소재지</label>
+                    <p id="address" class="text-xs text-gray-500 mt-0.5 leading-relaxed">-</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Company Input Form -->
+        <div id="companyInputForm" class="p-4 border-t border-gray-100 hidden">
+            <h3 class="text-xs font-semibold text-amber-600 mb-3 flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                기업 정보 직접 입력
+            </h3>
+            <div class="space-y-2">
+                <input id="inputCompanyName" type="text" placeholder="기업명" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-200">
+                <input id="inputBizNumber" type="text" placeholder="사업자등록번호 (10자리)" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-200">
+                <input id="inputIndustryName" type="text" placeholder="업종명" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-200">
+                <input id="inputIndustryCode" type="text" placeholder="업종코드" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-200">
+                <button onclick="submitCompanyOverride()" class="w-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium py-2 rounded-lg transition-colors">확인</button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- ===== Center Panel ===== -->
+    <main class="flex-1 flex flex-col min-w-0 bg-white">
+
+        <!-- Agent Flow (가로 도식, 상위 1/3) -->
+        <div class="border-b border-gray-200 bg-gradient-to-b from-slate-50 to-white flex-shrink-0 flex flex-col" style="height:33%;">
+            <div class="px-4 pt-3 pb-1 flex-shrink-0">
+                <h2 class="text-[10px] font-semibold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"/></svg>
+                    Agent Flow
+                </h2>
+            </div>
+
+            <div id="agentFlow" class="flex-1 flex items-center justify-center px-4 pb-2 gap-1.5 overflow-x-auto">
+
+                <!-- User -->
+                <div data-agent="user" class="agent-node flex-shrink-0 bg-gray-100 rounded-lg px-3 py-2 text-[11px] font-semibold text-gray-400 border border-gray-200 transition-all duration-300 text-center leading-tight">
+                    <div class="text-[9px] font-normal text-gray-300 mb-0.5">Start</div>
+                    User
+                </div>
+
+                <svg class="w-5 h-5 flex-shrink-0 flow-connector" viewBox="0 0 20 20"><path d="M4 10h12M14 6l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+
+                <!-- Intent Agent -->
+                <div data-agent="intent_agent" class="agent-node flex-shrink-0 bg-gray-100 rounded-lg px-3 py-2 text-[11px] font-semibold text-gray-400 border border-gray-200 transition-all duration-300 text-center leading-tight">
+                    <div class="text-[9px] font-normal text-gray-300 mb-0.5">의도분류</div>
+                    Intent
+                </div>
+
+                <svg class="w-5 h-5 flex-shrink-0 flow-connector" viewBox="0 0 20 20"><path d="M4 10h12M14 6l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+
+                <!-- Company Agent -->
+                <div data-agent="company_agent" class="agent-node flex-shrink-0 bg-gray-100 rounded-lg px-3 py-2 text-[11px] font-semibold text-gray-400 border border-gray-200 transition-all duration-300 text-center leading-tight">
+                    <div class="text-[9px] font-normal text-gray-300 mb-0.5">기업조회</div>
+                    Company
+                </div>
+
+                <svg class="w-5 h-5 flex-shrink-0 flow-connector" viewBox="0 0 20 20"><path d="M4 10h12M14 6l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+
+                <!-- Branch Agents (vertical stack) -->
+                <div class="flex flex-col gap-1 flex-shrink-0">
+                    <div data-agent="financial_agent" class="agent-node bg-gray-100 rounded-md px-2.5 py-1 text-[10px] font-semibold text-gray-400 border border-gray-200 transition-all duration-300 text-center">Financial</div>
+                    <div data-agent="sector_agent" class="agent-node bg-gray-100 rounded-md px-2.5 py-1 text-[10px] font-semibold text-gray-400 border border-gray-200 transition-all duration-300 text-center">Sector</div>
+                    <div data-agent="news_agent" class="agent-node bg-gray-100 rounded-md px-2.5 py-1 text-[10px] font-semibold text-gray-400 border border-gray-200 transition-all duration-300 text-center">News</div>
+                    <div data-agent="general_agent" class="agent-node bg-gray-100 rounded-md px-2.5 py-1 text-[10px] font-semibold text-gray-400 border border-gray-200 transition-all duration-300 text-center">General</div>
+                </div>
+
+                <svg class="w-5 h-5 flex-shrink-0 flow-connector" viewBox="0 0 20 20"><path d="M4 10h12M14 6l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+
+                <!-- Opinion Agent -->
+                <div data-agent="opinion_agent" class="agent-node flex-shrink-0 bg-gray-100 rounded-lg px-3 py-2 text-[11px] font-semibold text-gray-400 border border-gray-200 transition-all duration-300 text-center leading-tight">
+                    <div class="text-[9px] font-normal text-gray-300 mb-0.5">의견서</div>
+                    Opinion
+                </div>
+
+                <svg class="w-5 h-5 flex-shrink-0 flow-connector" viewBox="0 0 20 20"><path d="M4 10h12M14 6l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+
+                <!-- END -->
+                <div class="flex-shrink-0 bg-gray-700 text-white rounded-lg px-3 py-2 text-[11px] font-bold text-center leading-tight">
+                    <div class="text-[9px] font-normal text-gray-400 mb-0.5">종료</div>
+                    END
+                </div>
+            </div>
+        </div>
+
+        <!-- Chat Area (하위 2/3) -->
+        <div class="flex-1 flex flex-col p-4 min-h-0">
+            <div id="chatArea" class="flex-1 overflow-y-auto space-y-3 mb-3 pr-1">
+                <div class="flex justify-center">
+                    <div class="bg-blue-50 border border-blue-100 rounded-2xl px-6 py-4 max-w-md text-center fade-in-up">
+                        <div class="w-12 h-12 bg-blue-600 rounded-xl flex items-center justify-center mx-auto mb-2.5">
+                            <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                        </div>
+                        <h3 class="text-sm font-bold text-gray-800 mb-1">BM Assist Agent에 오신 것을 환영합니다</h3>
+                        <p class="text-xs text-gray-500 leading-relaxed">기업명을 입력하거나 아래 빠른 버튼을 사용하세요.<br>의견서 작성, 재무분석, 업종분석, 뉴스분석을 지원합니다.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick Buttons -->
+            <div class="flex gap-2 mb-2.5 flex-wrap flex-shrink-0">
+                <button onclick="quickAction('의견서작성')" class="bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-medium px-3.5 py-1.5 rounded-full border border-blue-200 transition-colors">의견서작성</button>
+                <button onclick="quickAction('관련업종 경제지표분석')" class="bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-medium px-3.5 py-1.5 rounded-full border border-blue-200 transition-colors">업종분석</button>
+                <button onclick="quickAction('뉴스분석')" class="bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-medium px-3.5 py-1.5 rounded-full border border-blue-200 transition-colors">뉴스분석</button>
+                <button onclick="quickAction('재무분석')" class="bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-medium px-3.5 py-1.5 rounded-full border border-blue-200 transition-colors">재무분석</button>
+            </div>
+
+            <!-- Input -->
+            <div class="flex gap-2 flex-shrink-0">
+                <input id="chatInput" type="text" placeholder="기업명과 요청사항을 입력하세요..."
+                    class="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-200 transition-all"
+                    onkeydown="if(event.key==='Enter')sendMessage()">
+                <button onclick="sendMessage()" id="sendBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl font-medium text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+                    전송
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- ===== Right Panel ===== -->
+    <aside id="rightPanel" class="w-[400px] min-w-[400px] bg-white border-l border-gray-200 flex flex-col">
+        <div class="p-4 border-b border-gray-100 flex items-center justify-between flex-shrink-0">
+            <h2 class="text-xs font-semibold text-blue-600 uppercase tracking-wider flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                분석 결과
+            </h2>
+            <button onclick="copyResult()" id="copyBtn" class="flex items-center gap-1 bg-gray-100 hover:bg-gray-200 text-gray-600 text-xs px-2.5 py-1 rounded-md border border-gray-200 transition-colors">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                복사
+            </button>
+        </div>
+        <div id="resultArea" class="flex-1 overflow-y-auto p-4">
+            <div class="flex flex-col items-center justify-center h-full text-center">
+                <div class="w-14 h-14 bg-gray-100 rounded-2xl flex items-center justify-center mb-3">
+                    <svg class="w-7 h-7 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                </div>
+                <p class="text-xs text-gray-400">질문을 입력하면 분석 결과가<br>이곳에 표시됩니다.</p>
+            </div>
+        </div>
+    </aside>
+
+</div>
+
+<script src="/static/script.js"></script>
+</body>
+</html>
