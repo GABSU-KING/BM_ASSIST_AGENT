@@ -118,6 +118,18 @@ async def chat(request: ChatRequest):
     )
 
 
+class BizStatusRequest(BaseModel):
+    biz_number: str
+
+
+@app.post("/biz-status")
+async def biz_status(request: BizStatusRequest):
+    """사업자등록번호로 휴폐업 상태 조회"""
+    from backend.tools.biz_status_tool import check_biz_status
+    result = check_biz_status(request.biz_number)
+    return result
+
+
 @app.get("/health")
 async def health():
     return {"status": "healthy", "service": "BM Assist Agent"}

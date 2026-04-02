@@ -103,52 +103,57 @@
             </button>
         </div>
 
-        <div class="p-4 space-y-3">
-            <div class="bg-gray-50 rounded-xl p-3.5 space-y-3 border border-gray-100">
+        <div class="p-3 space-y-2">
+            <div class="bg-gray-50 rounded-lg p-2.5 space-y-1.5 border border-gray-100">
                 <div>
                     <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">기업명</label>
-                    <p id="companyName" class="text-sm font-semibold text-gray-900 mt-0.5">-</p>
+                    <p id="companyName" class="text-sm font-semibold text-gray-900">-</p>
                 </div>
                 <div>
                     <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">사업자등록번호</label>
-                    <p id="bizNumber" class="text-sm font-mono text-gray-600 mt-0.5">-</p>
+                    <div class="flex items-center gap-1.5">
+                        <p id="bizNumber" class="text-sm font-mono text-gray-600">-</p>
+                        <button onclick="recheckBizStatus()" id="bizRefreshBtn" title="휴폐업 재조회" class="w-5 h-5 flex items-center justify-center rounded hover:bg-gray-200 text-gray-400 hover:text-blue-500 transition-colors hidden">
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                        </button>
+                    </div>
                 </div>
                 <div>
                     <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">사업자상태</label>
-                    <div class="flex items-center gap-2 mt-1">
-                        <span id="bizStatusDot" class="w-3 h-3 rounded-full status-black inline-block"></span>
+                    <div class="flex items-center gap-2 mt-0.5">
+                        <span id="bizStatusDot" class="w-2.5 h-2.5 rounded-full status-black inline-block"></span>
                         <span id="bizStatusLabel" class="text-sm text-gray-600">미조회</span>
                     </div>
                 </div>
             </div>
 
-            <div class="bg-gray-50 rounded-xl p-3.5 space-y-3 border border-gray-100">
+            <div class="bg-gray-50 rounded-lg p-2.5 space-y-1.5 border border-gray-100">
                 <div>
                     <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">업종코드</label>
-                    <p id="industryCode" class="text-sm font-mono text-gray-600 mt-0.5">-</p>
+                    <p id="industryCode" class="text-sm font-mono text-gray-600">-</p>
                 </div>
                 <div>
                     <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">업종명 (KSIC 11차)</label>
-                    <p id="industryName" class="text-sm text-gray-700 mt-0.5 font-medium">-</p>
+                    <p id="industryName" class="text-sm text-gray-700 font-medium">-</p>
                 </div>
                 <div>
                     <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">대분류</label>
-                    <p id="industryMajor" class="text-xs text-blue-600 mt-0.5">-</p>
+                    <p id="industryMajor" class="text-xs text-blue-600">-</p>
                 </div>
             </div>
 
-            <div id="extraInfo" class="bg-gray-50 rounded-xl p-3.5 space-y-2 border border-gray-100 hidden">
+            <div id="extraInfo" class="bg-gray-50 rounded-lg p-2.5 space-y-1.5 border border-gray-100 hidden">
                 <div>
                     <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">대표자</label>
-                    <p id="ceoName" class="text-sm text-gray-700 mt-0.5">-</p>
+                    <p id="ceoName" class="text-sm text-gray-700">-</p>
                 </div>
                 <div>
                     <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">설립일</label>
-                    <p id="estDate" class="text-sm text-gray-600 mt-0.5">-</p>
+                    <p id="estDate" class="text-sm text-gray-600">-</p>
                 </div>
                 <div>
                     <label class="text-[10px] text-gray-400 uppercase tracking-wider font-medium">소재지</label>
-                    <p id="address" class="text-xs text-gray-500 mt-0.5 leading-relaxed">-</p>
+                    <p id="address" class="text-xs text-gray-500 leading-snug">-</p>
                 </div>
             </div>
         </div>
@@ -234,7 +239,7 @@
         </div>
 
         <!-- Chat Area (하위 2/3) -->
-        <div class="flex-1 flex flex-col p-4 min-h-0">
+        <div class="flex-1 flex flex-col p-4 pb-6 min-h-0">
             <div id="chatArea" class="flex-1 overflow-y-auto space-y-3 mb-3 pr-1">
                 <div class="flex justify-center">
                     <div class="bg-blue-50 border border-blue-100 rounded-2xl px-6 py-4 max-w-md text-center fade-in-up">
@@ -256,7 +261,7 @@
             </div>
 
             <!-- Input -->
-            <div class="flex gap-2 flex-shrink-0">
+            <div class="flex gap-2 flex-shrink-0 mb-2">
                 <input id="chatInput" type="text" placeholder="기업명과 요청사항을 입력하세요..."
                     class="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-200 transition-all"
                     onkeydown="if(event.key==='Enter')sendMessage()">

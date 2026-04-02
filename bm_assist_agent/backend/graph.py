@@ -218,6 +218,13 @@ def run_lookup(user_message: str) -> dict:
 
 def run_analysis(user_message: str, intent: str, company_info: dict) -> dict:
     """분석만 실행 (intent/company는 이미 완료된 상태)"""
+    from backend.tools.biz_status_tool import check_biz_status
+
+    biz_no = company_info.get("biz_number", "")
+    biz_status = company_info.get("biz_status", {})
+    if biz_no and (not biz_status or biz_status.get("label") in ("미조회", None, "")):
+        company_info["biz_status"] = check_biz_status(biz_no)
+
     state: AgentState = {
         "user_message": user_message,
         "intent": intent,

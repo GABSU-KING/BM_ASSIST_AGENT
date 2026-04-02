@@ -193,6 +193,7 @@ async function submitCompanyOverride() {
 // ===== Response Handler =====
 
 function handleAnalysisResponse(data) {
+    updateLeftPanel(data.company_info || {});
     highlightAgentPath(data.agent_path || []);
     addChatBubble(getSummaryForChat(data), "assistant");
     updateResultPanel(data);
@@ -215,7 +216,7 @@ function updateLeftPanel(info) {
     if (!info || !info.company_name) return;
 
     document.getElementById("companyName").textContent = info.company_name || "-";
-    document.getElementById("bizNumber").textContent = info.biz_number || "-";
+    document.getElementById("bizNumber").textContent = formatBizNumber(info.biz_number);
 
     const code = info.industry_code || "";
     document.getElementById("industryCode").textContent = code || "-";
@@ -226,8 +227,15 @@ function updateLeftPanel(info) {
     document.getElementById("industryMajor").textContent = ksic.major;
 
     const status = info.biz_status || {};
-    document.getElementById("bizStatusDot").className = `w-3 h-3 rounded-full inline-block status-${status.color || "black"}`;
+    document.getElementById("bizStatusDot").className = `w-2.5 h-2.5 rounded-full inline-block status-${status.color || "black"}`;
     document.getElementById("bizStatusLabel").textContent = status.label || "미조회";
+
+    const bizBtn = document.getElementById("bizRefreshBtn");
+    if (info.biz_number) {
+        bizBtn.classList.remove("hidden");
+    } else {
+        bizBtn.classList.add("hidden");
+    }
 
     if (info.ceo_nm || info.est_dt || info.adres) {
         document.getElementById("extraInfo").classList.remove("hidden");
@@ -370,12 +378,47 @@ function copyResult() {
     });
 }
 
+// ===== Biz Status Re-check =====
+
+async function recheckBizStatus() {
+    const bizText = document.getElementById("bizNumber").textContent;
+    const rawBizNo = bizText.replace(/\D/g, "");
+    if (!rawBizNo || rawBizNo.length !== 10) {
+        alert("유효한 사업자등록번호가 없습니다.");
+        return;
+    }
+
+    const btn = document.getElementById("bizRefreshBtn");
+    btn.disabled = true;
+    btn.classList.add("animate-spin");
+    document.getElementById("bizStatusLabel").textContent = "조회 중...";
+
+    try {
+        const resp = await fetch(`${API_BASE}/biz-status`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ biz_number: rawBizNo }),
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const result = await resp.json();
+
+        document.getElementById("bizStatusDot").className = `w-2.5 h-2.5 rounded-full inline-block status-${result.color || "black"}`;
+        document.getElementById("bizStatusLabel").textContent = result.label || "조회실패";
+    } catch (err) {
+        document.getElementById("bizStatusLabel").textContent = "조회실패";
+    } finally {
+        btn.disabled = false;
+        btn.classList.remove("animate-spin");
+    }
+}
+
 // ===== Reset Left Panel =====
 
 function resetLeftPanel() {
     document.getElementById("companyName").textContent = "-";
     document.getElementById("bizNumber").textContent = "-";
-    document.getElementById("bizStatusDot").className = "w-3 h-3 rounded-full inline-block status-black";
+    document.getElementById("bizRefreshBtn").classList.add("hidden");
+    document.getElementById("bizStatusDot").className = "w-2.5 h-2.5 rounded-full inline-block status-black";
     document.getElementById("bizStatusLabel").textContent = "미조회";
     document.getElementById("industryCode").textContent = "-";
     document.getElementById("industryName").textContent = "-";
@@ -393,4 +436,11 @@ function resetLeftPanel() {
 function formatDate(s) {
     if (!s || s.length !== 8) return s || "-";
     return `${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}`;
+}
+
+function formatBizNumber(s) {
+    if (!s) return "-";
+    const clean = s.toString().replace(/\D/g, "");
+    if (clean.length !== 10) return s;
+    return `${clean.slice(0,3)}-${clean.slice(3,5)}-${clean.slice(5,10)}`;
 }

@@ -112,9 +112,9 @@ def get_financial_statements(corp_code: str, bsns_year: str, reprt_code: str = "
 
 
 def get_multi_year_financials(corp_code: str, years: list[str] = None) -> dict:
-    """다년도 재무데이터 수집 (기본: 2022~2024)"""
+    """다년도 재무데이터 수집 (기본: 2023~2025 사업보고서)"""
     if years is None:
-        years = ["2024", "2023", "2022"]
+        years = ["2025", "2024", "2023"]
 
     result = {}
     key_accounts = [
