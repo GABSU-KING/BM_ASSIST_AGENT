@@ -4,7 +4,7 @@ from typing import TypedDict, Literal
 from langgraph.graph import StateGraph, END
 
 from backend.agents.intent_agent import classify_intent
-from backend.agents.company_agent import extract_company_info
+from backend.agents.company_agent import extract_company_info, apply_selected_candidate
 from backend.agents.financial_agent import analyze_financials
 from backend.agents.sector_agent import analyze_sector
 from backend.agents.opinion_agent import generate_opinion
@@ -202,10 +202,14 @@ def run_lookup(user_message: str) -> dict:
     intent = classify_intent(user_message)
     company_info = {}
     need_company_input = False
+    candidates = []
 
     if intent != "general":
         company_info = extract_company_info(user_message)
-        if not company_info.get("dart_found", False) and company_info.get("company_name"):
+        candidates = company_info.pop("candidates", [])
+        if candidates:
+            need_company_input = False  # 후보 선택 대기
+        elif not company_info.get("dart_found", False) and company_info.get("company_name"):
             need_company_input = True
 
     return {
@@ -213,17 +217,26 @@ def run_lookup(user_message: str) -> dict:
         "company_info": company_info,
         "agent_path": ["intent_agent"] + (["company_agent"] if intent != "general" else []),
         "need_company_input": need_company_input,
+        "candidates": candidates,
     }
 
 
 def run_analysis(user_message: str, intent: str, company_info: dict) -> dict:
     """분석만 실행 (intent/company는 이미 완료된 상태)"""
     from backend.tools.biz_status_tool import check_biz_status
+    from backend.tools.rag_store import get_rag_context
 
     biz_no = company_info.get("biz_number", "")
     biz_status = company_info.get("biz_status", {})
     if biz_no and (not biz_status or biz_status.get("label") in ("미조회", None, "")):
         company_info["biz_status"] = check_biz_status(biz_no)
+
+    # RAG: 업로드된 문서가 있으면 컨텍스트 주입
+    company_name = company_info.get("company_name", "")
+    rag_context = get_rag_context(company_name) if company_name else ""
+    if rag_context:
+        company_info["rag_context"] = rag_context
+        print(f"[RAG] context loaded for '{company_name}' ({len(rag_context)} chars)")
 
     state: AgentState = {
         "user_message": user_message,

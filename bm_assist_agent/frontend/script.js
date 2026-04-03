@@ -1,6 +1,7 @@
 /**
  * BM Assist Agent - Frontend Script
  * Two-step flow: /lookup (fast) → /analyze (full)
+ * + DART 후보 선택 + 파일 업로드 + RAG
  */
 
 const API_BASE = "";
@@ -8,6 +9,7 @@ let isLoading = false;
 let lastCompanyName = "";
 let pendingOverrideMessage = "";
 let pendingIntent = "";
+let pendingCompanyInfo = {};
 
 // ===== KSIC 11차 업종코드 대분류-중분류 매핑 =====
 const KSIC_MAJOR = {
@@ -103,9 +105,9 @@ async function sendMessage() {
     addChatBubble(message, "user");
     setLoading(true);
     resetAgentFlow();
+    hideCandidateList();
 
     try {
-        // Step 1: 빠른 조회 (/lookup) → intent + company info
         const lookupResp = await fetch(`${API_BASE}/lookup`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -114,22 +116,33 @@ async function sendMessage() {
         if (!lookupResp.ok) throw new Error(`Lookup HTTP ${lookupResp.status}`);
         const lookupData = await lookupResp.json();
 
-        // 기업정보 즉시 표시 + agent flow 하이라이트
         updateLeftPanel(lookupData.company_info || {});
         markAgentsUsed(lookupData.agent_path || []);
 
-        // DART 미등록 → 수동 입력 요청
+        // DART 후보가 여러 개인 경우 → 선택 UI 표시
+        if (lookupData.candidates && lookupData.candidates.length > 1) {
+            pendingOverrideMessage = message;
+            pendingIntent = lookupData.intent;
+            pendingCompanyInfo = lookupData.company_info || {};
+            showCandidateList(lookupData.candidates);
+            addChatBubble(`'${pendingCompanyInfo.company_name || ""}'과(와) 일치하는 기업이 여러 개 있습니다. 왼쪽 패널에서 선택해주세요.`, "system");
+            setLoading(false);
+            return;
+        }
+
+        // DART 미등록 → 수동 입력
         if (lookupData.need_company_input) {
             const companyName = lookupData.company_info?.company_name || "";
             addChatBubble(`'${companyName}'을(를) DART에서 찾을 수 없습니다. 왼쪽 패널에서 기업 정보를 직접 입력해주세요.`, "system");
             showCompanyInputForm(companyName);
             pendingOverrideMessage = message;
             pendingIntent = lookupData.intent;
+            pendingCompanyInfo = lookupData.company_info || {};
             setLoading(false);
             return;
         }
 
-        // Step 2: 분석 실행 (/analyze)
+        // 분석 실행
         const analyzeResp = await fetch(`${API_BASE}/analyze`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -157,6 +170,73 @@ function quickAction(action) {
     document.getElementById("chatInput").focus();
 }
 
+// ===== 후보 선택 =====
+
+function showCandidateList(candidates) {
+    const container = document.getElementById("candidateItems");
+    container.innerHTML = "";
+
+    candidates.forEach((c, idx) => {
+        const listed = c.stock_code ? `<span class="text-[9px] bg-blue-100 text-blue-600 px-1 rounded">상장</span>` : "";
+        const div = document.createElement("div");
+        div.className = "flex items-center justify-between bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition-all";
+        div.innerHTML = `<div><span class="text-sm font-medium text-gray-800">${c.corp_name}</span> ${listed}</div>
+            <svg class="w-3.5 h-3.5 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>`;
+        div.onclick = () => selectCandidate(c);
+        container.appendChild(div);
+    });
+
+    document.getElementById("candidateList").classList.remove("hidden");
+    document.getElementById("companyInputForm").classList.add("hidden");
+}
+
+function hideCandidateList() {
+    document.getElementById("candidateList").classList.add("hidden");
+}
+
+async function selectCandidate(candidate) {
+    hideCandidateList();
+    setLoading(true);
+    addChatBubble(`'${candidate.corp_name}'을(를) 선택했습니다.`, "system");
+
+    try {
+        const resp = await fetch(`${API_BASE}/select-candidate`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ company_info: pendingCompanyInfo, candidate }),
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const companyInfo = await resp.json();
+        updateLeftPanel(companyInfo);
+
+        const msg = pendingOverrideMessage || `${candidate.corp_name} 의견서작성`;
+        const intent = pendingIntent || "opinion";
+
+        const analyzeResp = await fetch(`${API_BASE}/analyze`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message: msg, intent, company_info: companyInfo }),
+        });
+        if (!analyzeResp.ok) throw new Error(`Analyze HTTP ${analyzeResp.status}`);
+        const analyzeData = await analyzeResp.json();
+        handleAnalysisResponse(analyzeData);
+    } catch (err) {
+        addChatBubble(`오류가 발생했습니다: ${err.message}`, "error");
+    } finally {
+        setLoading(false);
+        pendingOverrideMessage = "";
+        pendingIntent = "";
+        pendingCompanyInfo = {};
+    }
+}
+
+function showManualInput() {
+    hideCandidateList();
+    showCompanyInputForm(pendingCompanyInfo.company_name || "");
+}
+
+// ===== 수기 입력 + 파일 업로드 =====
+
 async function submitCompanyOverride() {
     const name = document.getElementById("inputCompanyName").value.trim();
     const bizNo = document.getElementById("inputBizNumber").value.trim();
@@ -166,11 +246,18 @@ async function submitCompanyOverride() {
     if (!name) { alert("기업명을 입력해주세요."); return; }
 
     const override = { company_name: name, biz_number: bizNo, industry_name: indName, industry_code: indCode, dart_found: false };
-    document.getElementById("companyInputForm").classList.add("hidden");
-    updateLeftPanel(override);
-    setLoading(true);
+    const btn = document.getElementById("submitOverrideBtn");
+    btn.disabled = true;
+    btn.textContent = "처리 중...";
 
     try {
+        // 파일 업로드 처리
+        await uploadFilesIfAny(name);
+
+        document.getElementById("companyInputForm").classList.add("hidden");
+        updateLeftPanel(override);
+        setLoading(true);
+
         const msg = pendingOverrideMessage || `${name} 의견서작성`;
         const intent = pendingIntent || "opinion";
         const resp = await fetch(`${API_BASE}/analyze`, {
@@ -185,8 +272,89 @@ async function submitCompanyOverride() {
         addChatBubble(`오류가 발생했습니다: ${err.message}`, "error");
     } finally {
         setLoading(false);
+        btn.disabled = false;
+        btn.textContent = "확인";
         pendingOverrideMessage = "";
         pendingIntent = "";
+        pendingCompanyInfo = {};
+    }
+}
+
+async function uploadFilesIfAny(companyName) {
+    const creditFile = document.getElementById("creditReportFile").files[0];
+    const tcbFile = document.getElementById("tcbReportFile").files[0];
+    const statusEl = document.getElementById("uploadStatus");
+
+    const uploads = [];
+    if (creditFile) uploads.push({ file: creditFile, type: "credit_report" });
+    if (tcbFile) uploads.push({ file: tcbFile, type: "tcb_report" });
+
+    if (uploads.length === 0) return;
+
+    statusEl.textContent = "파일 업로드 중...";
+    statusEl.classList.remove("hidden");
+
+    for (const u of uploads) {
+        const formData = new FormData();
+        formData.append("file", u.file);
+        formData.append("company_name", companyName);
+        formData.append("doc_type", u.type);
+
+        try {
+            const resp = await fetch(`${API_BASE}/upload-file`, { method: "POST", body: formData });
+            const result = await resp.json();
+            if (result.success) {
+                statusEl.textContent = result.message;
+                addChatBubble(`${result.message}`, "system");
+            } else {
+                addChatBubble(`파일 처리 실패: ${result.message}`, "error");
+            }
+        } catch (err) {
+            addChatBubble(`파일 업로드 오류: ${err.message}`, "error");
+        }
+    }
+
+    statusEl.classList.add("hidden");
+    refreshUploadedDocs(companyName);
+}
+
+function onFileSelected(input, labelId) {
+    const label = document.getElementById(labelId);
+    if (input.files.length > 0) {
+        label.textContent = input.files[0].name;
+        label.classList.remove("text-gray-400");
+        label.classList.add("text-blue-600");
+    }
+}
+
+async function refreshUploadedDocs(companyName) {
+    if (!companyName) return;
+    try {
+        const resp = await fetch(`${API_BASE}/documents/${encodeURIComponent(companyName)}`);
+        const data = await resp.json();
+        const docs = data.documents || [];
+        const container = document.getElementById("uploadedDocsList");
+        const wrapper = document.getElementById("uploadedDocs");
+
+        if (docs.length === 0) {
+            wrapper.classList.add("hidden");
+            return;
+        }
+
+        const typeLabels = { credit_report: "신용평가서", tcb_report: "TCB보고서", other: "기타" };
+        container.innerHTML = docs.map(d => `
+            <div class="flex items-center justify-between bg-gray-50 rounded px-2 py-1 text-[11px]">
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <svg class="w-3 h-3 text-blue-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    <span class="truncate text-gray-600" title="${d.filename}">${d.filename}</span>
+                    <span class="text-[9px] bg-blue-50 text-blue-500 px-1 rounded flex-shrink-0">${typeLabels[d.doc_type] || d.doc_type}</span>
+                </div>
+                <span class="text-gray-400 flex-shrink-0 ml-1">${d.chunk_count}청크</span>
+            </div>
+        `).join("");
+        wrapper.classList.remove("hidden");
+    } catch (e) {
+        // silent
     }
 }
 
@@ -197,6 +365,9 @@ function handleAnalysisResponse(data) {
     highlightAgentPath(data.agent_path || []);
     addChatBubble(getSummaryForChat(data), "assistant");
     updateResultPanel(data);
+
+    const companyName = data.company_info?.company_name;
+    if (companyName) refreshUploadedDocs(companyName);
 }
 
 function getSummaryForChat(data) {
@@ -260,9 +431,16 @@ function showCompanyInputForm(defaultName) {
     document.getElementById("inputBizNumber").value = "";
     document.getElementById("inputIndustryName").value = "";
     document.getElementById("inputIndustryCode").value = "";
+    document.getElementById("creditReportFile").value = "";
+    document.getElementById("tcbReportFile").value = "";
+    document.getElementById("creditFileLabel").textContent = "신용평가서 (PDF/이미지)";
+    document.getElementById("creditFileLabel").className = "text-[11px] text-gray-400 truncate";
+    document.getElementById("tcbFileLabel").textContent = "TCB보고서 (PDF/이미지)";
+    document.getElementById("tcbFileLabel").className = "text-[11px] text-gray-400 truncate";
+    document.getElementById("uploadStatus").classList.add("hidden");
 }
 
-// ===== Agent Flow: 기본 회색 → 사용된 agent 파란색 =====
+// ===== Agent Flow =====
 
 function resetAgentFlow() {
     document.querySelectorAll(".agent-node").forEach(n => {
@@ -428,6 +606,8 @@ function resetLeftPanel() {
     document.getElementById("estDate").textContent = "-";
     document.getElementById("address").textContent = "-";
     document.getElementById("companyInputForm").classList.add("hidden");
+    document.getElementById("candidateList").classList.add("hidden");
+    document.getElementById("uploadedDocs").classList.add("hidden");
     lastCompanyName = "";
 }
 

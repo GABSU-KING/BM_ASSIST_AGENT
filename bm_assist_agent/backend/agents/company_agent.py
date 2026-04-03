@@ -1,9 +1,9 @@
-"""기업 정보 추출 에이전트 - 기업명, 사업자번호, 업종 추출"""
+"""기업 정보 추출 에이전트 - 기업명, 사업자번호, 업종 추출 + DART 후보 검색"""
 
 import os
 from langchain_upstage import ChatUpstage
 from dotenv import load_dotenv
-from backend.tools.dart_tool import search_company, get_company_overview
+from backend.tools.dart_tool import search_company, search_company_candidates, get_company_overview
 from backend.tools.biz_status_tool import check_biz_status
 
 load_dotenv()
@@ -38,7 +38,11 @@ INDUSTRY_CODE:
 
 
 def extract_company_info(user_message: str) -> dict:
-    """사용자 메시지에서 기업 정보 추출 및 DART/공공데이터 조회"""
+    """사용자 메시지에서 기업 정보 추출 및 DART/공공데이터 조회
+
+    Returns:
+        dict: company_info + dart_found, candidates (후보가 여러 개인 경우)
+    """
     try:
         response = llm.invoke([
             {"role": "system", "content": COMPANY_EXTRACT_PROMPT},
@@ -49,28 +53,24 @@ def extract_company_info(user_message: str) -> dict:
         info = _parse_company_response(result)
 
         if info["company_name"]:
-            dart_info = search_company(info["company_name"])
-            if dart_info:
-                info["corp_code"] = dart_info.get("corp_code", "")
-                info["stock_code"] = dart_info.get("stock_code", "")
-                info["dart_found"] = True
+            candidates = search_company_candidates(info["company_name"], max_results=10)
 
-                overview = get_company_overview(info["corp_code"])
-                if overview:
-                    info["ceo_nm"] = overview.get("ceo_nm", "")
-                    info["est_dt"] = overview.get("est_dt", "")
-                    info["adres"] = overview.get("adres", "")
-                    info["hm_url"] = overview.get("hm_url", "")
-                    if not info["biz_number"] and overview.get("bizr_no"):
-                        info["biz_number"] = overview["bizr_no"]
-                    if not info["industry_code"]:
-                        info["industry_code"] = overview.get("induty_code", "")
+            if len(candidates) == 1:
+                _apply_dart_info(info, candidates[0])
+            elif len(candidates) > 1:
+                exact = [c for c in candidates if c["corp_name"] == info["company_name"]]
+                if len(exact) == 1:
+                    _apply_dart_info(info, exact[0])
+                else:
+                    info["dart_found"] = False
+                    info["candidates"] = candidates
+                    info["biz_status"] = {"color": "black", "label": "미조회"}
+                    return info
             else:
                 info["dart_found"] = False
 
         if info.get("biz_number"):
-            biz_status = check_biz_status(info["biz_number"])
-            info["biz_status"] = biz_status
+            info["biz_status"] = check_biz_status(info["biz_number"])
         else:
             info["biz_status"] = {"color": "black", "label": "미조회"}
 
@@ -86,6 +86,38 @@ def extract_company_info(user_message: str) -> dict:
             "dart_found": False,
             "biz_status": {"color": "black", "label": "오류"},
         }
+
+
+def apply_selected_candidate(info: dict, candidate: dict) -> dict:
+    """사용자가 후보 중 하나를 선택했을 때 상세 정보를 적용"""
+    _apply_dart_info(info, candidate)
+
+    if info.get("biz_number"):
+        info["biz_status"] = check_biz_status(info["biz_number"])
+    else:
+        info["biz_status"] = {"color": "black", "label": "미조회"}
+
+    info.pop("candidates", None)
+    return info
+
+
+def _apply_dart_info(info: dict, dart_entry: dict):
+    """DART 검색 결과를 info dict에 적용"""
+    info["corp_code"] = dart_entry.get("corp_code", "")
+    info["stock_code"] = dart_entry.get("stock_code", "")
+    info["dart_found"] = True
+    info["company_name"] = dart_entry.get("corp_name", info["company_name"])
+
+    overview = get_company_overview(info["corp_code"])
+    if overview:
+        info["ceo_nm"] = overview.get("ceo_nm", "")
+        info["est_dt"] = overview.get("est_dt", "")
+        info["adres"] = overview.get("adres", "")
+        info["hm_url"] = overview.get("hm_url", "")
+        if not info["biz_number"] and overview.get("bizr_no"):
+            info["biz_number"] = overview["bizr_no"]
+        if not info["industry_code"]:
+            info["industry_code"] = overview.get("induty_code", "")
 
 
 def _parse_company_response(text: str) -> dict:

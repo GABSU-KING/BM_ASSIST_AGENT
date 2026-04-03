@@ -1,6 +1,9 @@
 """OpenDART API 도구 - 기업 재무정보 조회"""
 
 import os
+import io
+import zipfile
+import xml.etree.ElementTree as ET
 import requests
 from dotenv import load_dotenv
 
@@ -9,57 +12,89 @@ load_dotenv()
 DART_API_KEY = os.getenv("DART_API_KEY", "")
 DART_BASE_URL = "https://opendart.fss.or.kr/api"
 
+_corp_cache: list | None = None
 
-def search_company(company_name: str) -> dict | None:
-    """DART에서 기업명으로 고유번호(corp_code) 검색
-    우선순위: 정확일치 > 상장사 부분일치 > 첫 번째 부분일치
-    """
-    import zipfile
-    import io
-    import xml.etree.ElementTree as ET
+
+def _load_corp_list() -> list:
+    """CORPCODE.xml을 다운로드하여 파싱 (캐싱)"""
+    global _corp_cache
+    if _corp_cache is not None:
+        return _corp_cache
 
     url = f"{DART_BASE_URL}/corpCode.xml"
     params = {"crtfc_key": DART_API_KEY}
-
     try:
         resp = requests.get(url, params=params, timeout=30)
         if resp.status_code != 200:
-            return None
-
-        exact_match = None
-        stock_match = None
-        first_match = None
-
+            return []
+        corps = []
         with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
             with zf.open("CORPCODE.xml") as f:
                 tree = ET.parse(f)
                 root = tree.getroot()
-
                 for corp in root.findall("list"):
                     name_el = corp.find("corp_name")
-                    if name_el is not None and company_name in name_el.text:
-                        sc_el = corp.find("stock_code")
-                        stock_code = (sc_el.text or "").strip() if sc_el is not None else ""
-                        entry = {
-                            "corp_code": corp.find("corp_code").text,
-                            "corp_name": name_el.text,
-                            "stock_code": stock_code,
-                        }
-                        if name_el.text == company_name:
-                            exact_match = entry
-                            break
-                        if stock_code and not stock_match:
-                            stock_match = entry
-                        if not first_match:
-                            first_match = entry
-
-        result = exact_match or stock_match or first_match
-        if result:
-            print(f"[DART] search_company '{company_name}' → {result['corp_name']} ({result['corp_code']})")
-        return result
+                    if name_el is None or not name_el.text:
+                        continue
+                    sc_el = corp.find("stock_code")
+                    stock_code = (sc_el.text or "").strip() if sc_el is not None else ""
+                    corps.append({
+                        "corp_code": corp.find("corp_code").text,
+                        "corp_name": name_el.text.strip(),
+                        "stock_code": stock_code,
+                    })
+        _corp_cache = corps
+        print(f"[DART] corp list loaded: {len(corps)} entries")
     except Exception as e:
-        print(f"[DART] search_company error: {e}")
-    return None
+        print(f"[DART] _load_corp_list error: {e}")
+        return []
+    return _corp_cache
+
+
+def search_company(company_name: str) -> dict | None:
+    """DART에서 기업명으로 고유번호 검색 (단일 최적 결과)
+    우선순위: 정확일치 > 상장사 부분일치 > 첫 번째 부분일치
+    """
+    corps = _load_corp_list()
+    exact_match = None
+    stock_match = None
+    first_match = None
+
+    for entry in corps:
+        if company_name in entry["corp_name"]:
+            if entry["corp_name"] == company_name:
+                exact_match = entry
+                break
+            if entry["stock_code"] and not stock_match:
+                stock_match = entry
+            if not first_match:
+                first_match = entry
+
+    result = exact_match or stock_match or first_match
+    if result:
+        print(f"[DART] search_company '{company_name}' -> {result['corp_name']} ({result['corp_code']})")
+    return result
+
+
+def search_company_candidates(company_name: str, max_results: int = 10) -> list[dict]:
+    """DART에서 기업명 부분일치 후보 목록 반환
+    정확일치를 최상위, 상장사를 우선 정렬
+    """
+    corps = _load_corp_list()
+    candidates = []
+
+    for entry in corps:
+        if company_name in entry["corp_name"]:
+            candidates.append(entry)
+
+    def sort_key(c):
+        is_exact = 0 if c["corp_name"] == company_name else 1
+        is_listed = 0 if c["stock_code"] else 1
+        name_len = len(c["corp_name"])
+        return (is_exact, is_listed, name_len)
+
+    candidates.sort(key=sort_key)
+    return candidates[:max_results]
 
 
 def get_company_overview(corp_code: str) -> dict:

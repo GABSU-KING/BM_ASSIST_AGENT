@@ -63,6 +63,11 @@ def generate_opinion(company_info: dict) -> dict:
 사업자상태: {company_info.get('biz_status', {}).get('label', '')}
 """
 
+    rag_context = company_info.get("rag_context", "")
+    rag_section = ""
+    if rag_context:
+        rag_section = f"\n[업로드된 보고서 (신용평가서/TCB보고서)]\n{rag_context}\n"
+
     data_summary = f"""
 [기업 개요]
 {company_overview}
@@ -76,7 +81,7 @@ def generate_opinion(company_info: dict) -> dict:
 
 [업종분석 결과]
 {sector_result.get('analysis', '')}
-"""
+{rag_section}"""
 
     try:
         response = llm.invoke([

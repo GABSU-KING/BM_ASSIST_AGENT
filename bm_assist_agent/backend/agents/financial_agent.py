@@ -21,33 +21,29 @@ llm = ChatUpstage(
 
 FINANCIAL_ANALYSIS_PROMPT = """당신은 은행 기업금융 여신심사 전문 애널리스트입니다.
 아래 재무데이터를 기반으로 정확히 아래 4개 항목만 작성하세요.
-데이터가 없는 연도나 항목은 '데이터 없음'으로 표시하고, 절대로 가짜 데이터를 생성하지 마세요.
+데이터가 없는 연도나 항목은 반드시 '데이터 없음'으로 표시하고, 절대로 가짜 데이터를 생성하지 마세요.
+재무제표가 없는 연도는 재무비율도 계산할 수 없으므로 '데이터 없음'으로 표시하세요.
 
 ## 1. 여신심사 관점 핵심포인트
 - 여신(대출) 심사 시 반드시 확인해야 할 핵심 사항을 3~5개 bullet point로 간결하게 작성
 - 재무안정성, 상환능력, 수익추세, 리스크 요인 중심
 
 ## 2. 재무제표 요약
-아래 재무제표 데이터를 마크다운 표로 그대로 정리 (단위: 백만원)
+아래 제공된 재무제표 데이터를 마크다운 표로 그대로 정리 (단위: 백만원)
 - 데이터가 없는 연도는 '데이터 없음'으로 표시
 
 ## 3. 재무비율 요약
-아래 재무비율 데이터를 마크다운 표로 그대로 정리
-- 데이터가 없는 연도는 '데이터 없음'으로 표시
+아래 제공된 재무비율 데이터를 마크다운 표로 그대로 정리
+- 재무제표가 없는 연도의 비율은 '데이터 없음'으로 표시
 
 ## 4. 안정성·수익성·성장성 분석
-아래 3개 카테고리별 마크다운 표를 작성하고, 각 카테고리 아래 1~2줄 해석을 추가
+아래 제공된 카테고리별 데이터를 마크다운 표로 그대로 정리하고, 각 카테고리 아래 1~2줄 해석만 추가
 
 ### 안정성 지표
-| 지표 | 연도별 값 | 평가 |
-
 ### 수익성 지표
-| 지표 | 연도별 값 | 평가 |
-
 ### 성장성 지표
-| 지표 | 연도별 값 | 평가 |
 
-위 4개 항목 외에 다른 분석 의견이나 추가 항목은 절대 생성하지 마세요.
+위 4개 항목 외에 종합평가, 주요 시사점, 추가 의견 등 다른 항목은 절대 생성하지 마세요.
 """
 
 
@@ -77,8 +73,13 @@ def analyze_financials(company_info: dict) -> dict:
     ratios = calculate_financial_ratios(financials)
 
     financial_table = _build_financial_table(company_name, financials)
-    ratio_table = _build_ratio_table(company_name, ratios)
-    category_table = _build_category_table(ratios)
+    ratio_table = _build_ratio_table(company_name, ratios, financials)
+    category_table = _build_category_table(ratios, financials)
+
+    rag_context = company_info.get("rag_context", "")
+    rag_section = ""
+    if rag_context:
+        rag_section = f"\n[업로드된 보고서 참고자료 (신용평가서/TCB보고서)]\n{rag_context}\n"
 
     data_summary = f"""기업명: {company_name}
 분석 기간: 2023년 ~ 2025년 (사업보고서 기준)
@@ -91,7 +92,7 @@ def analyze_financials(company_info: dict) -> dict:
 
 [카테고리별 분석자료]
 {category_table}
-"""
+{rag_section}"""
 
     try:
         response = llm.invoke([
@@ -141,11 +142,17 @@ def _build_financial_table(company_name: str, financials: dict) -> str:
     return "\n".join(rows)
 
 
-def _build_ratio_table(company_name: str, ratios: dict) -> str:
-    """재무비율 마크다운 테이블"""
+def _build_ratio_table(company_name: str, ratios: dict, financials: dict = None) -> str:
+    """재무비율 마크다운 테이블 (재무제표가 없는 연도는 전체 '데이터 없음')"""
     years = sorted(ratios.keys(), reverse=True)
     if not years:
         return "재무비율 데이터 없음"
+
+    empty_years = set()
+    if financials:
+        for y in years:
+            if not financials.get(y):
+                empty_years.add(y)
 
     ratio_order = [
         "부채비율(%)", "유동비율(%)", "자기자본비율(%)",
@@ -160,18 +167,27 @@ def _build_ratio_table(company_name: str, ratios: dict) -> str:
     for rn in ratio_order:
         vals = []
         for y in years:
-            v = ratios.get(y, {}).get(rn)
-            vals.append(str(v) if v is not None else "데이터 없음")
+            if y in empty_years:
+                vals.append("데이터 없음")
+            else:
+                v = ratios.get(y, {}).get(rn)
+                vals.append(str(v) if v is not None else "데이터 없음")
         rows.append(f"| {rn} | " + " | ".join(vals) + " |")
 
     return "\n".join(rows)
 
 
-def _build_category_table(ratios: dict) -> str:
-    """안정성/수익성/성장성 카테고리별 분류 테이블"""
+def _build_category_table(ratios: dict, financials: dict = None) -> str:
+    """안정성/수익성/성장성 카테고리별 분류 테이블 (재무제표 없는 연도 처리)"""
     years = sorted(ratios.keys(), reverse=True)
     if not years:
         return "분류 데이터 없음"
+
+    empty_years = set()
+    if financials:
+        for y in years:
+            if not financials.get(y):
+                empty_years.add(y)
 
     categories = {
         "안정성": ["부채비율(%)", "유동비율(%)", "자기자본비율(%)"],
@@ -187,8 +203,11 @@ def _build_category_table(ratios: dict) -> str:
         for rk in ratio_keys:
             vals = []
             for y in years:
-                v = ratios.get(y, {}).get(rk)
-                vals.append(str(v) if v is not None else "데이터 없음")
+                if y in empty_years:
+                    vals.append("데이터 없음")
+                else:
+                    v = ratios.get(y, {}).get(rk)
+                    vals.append(str(v) if v is not None else "데이터 없음")
             lines.append(f"| {rk} | " + " | ".join(vals) + " |")
         sections.append("\n".join(lines))
 

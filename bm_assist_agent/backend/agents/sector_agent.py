@@ -114,27 +114,26 @@ def _build_type_description(sensitivity_types: list[str]) -> str:
 
 
 SECTOR_ANALYSIS_PROMPT = """당신은 은행 기업금융 전문 산업 애널리스트입니다.
-아래 업종 정보, 경제 민감 유형 분류, 거시경제지표 데이터를 종합하여 해당 업종의 현황과 전망을 평가해주세요.
+아래 제공된 데이터만 사용하여 정확히 아래 형식으로 작성하세요.
+데이터가 없는 지표는 '데이터 없음'으로 표시하고, 가짜 데이터를 절대 생성하지 마세요.
 
-분석 형식:
+아래 형식을 그대로 따르세요:
 
-## 업종 분석 보고서
+## 업종 정보
+- 업종코드와 업종명을 표시 (제공된 값 그대로)
 
-### 1. 업종 개요 및 민감유형
-- 업종 분류 및 경제 민감 유형 설명
+## 경제 민감 유형
+- 해당 업종이 어떤 민감유형에 해당하는지 표시
+- 각 유형의 특징을 1줄씩 설명
 
-### 2. 거시경제지표 분석
-- 유형별 핵심 지표 현황 및 추세 분석 (최신 데이터 기준)
-- 각 지표가 해당 업종에 미치는 영향 해석
+## 조회 경제지표
+- 민감유형에 따라 조회한 경제지표 목록을 bullet으로 나열
 
-### 3. 업종별 경기지표 (KOSIS)
-- 업종 경제지표 및 산업생산지수 분석
+## 경제지표 현황
+- 제공된 ECOS/KOSIS 경제지표 데이터를 마크다운 표로 정리
+- 각 표 아래에 핵심을 1~2줄로 기술
 
-### 4. 종합 업종 전망
-- 향후 전망 및 여신 심사 시 유의점
-
-마크다운 표를 적극 활용하세요.
-ECOS 데이터가 없는 경우 KOSIS 데이터와 유형 특성을 기반으로 분석하세요.
+위 항목 외에 종합전망, 시사점, 추가 의견 등은 절대 생성하지 마세요.
 """
 
 
@@ -172,24 +171,40 @@ def analyze_sector(company_info: dict) -> dict:
         f"{st} {SENSITIVITY_TYPES[st]['name']}" for st in sensitivity_types
     )
 
-    data_summary = f"""
-업종명: {industry_name or kosis_name}
-업종코드: {industry_code}
-KSIC 대분류: {major_code}
-경제 민감 유형: {type_names}
+    # 조회된 경제지표 목록
+    indicator_list = []
+    for st in sensitivity_types:
+        for key in TYPE_INDICATORS.get(st, []):
+            cfg = INDICATOR_CONFIGS.get(key)
+            if cfg and cfg["name"] not in indicator_list:
+                indicator_list.append(cfg["name"])
 
-[민감유형 상세]
+    data_summary = f"""[업종 정보]
+업종코드: {industry_code}
+업종명: {industry_name or kosis_name}
+KSIC 대분류: {major_code}
+
+[경제 민감 유형]
 {type_desc}
 
-[거시경제지표 (ECOS)]
+[조회한 경제지표 목록]
+{chr(10).join(f'- {name}' for name in indicator_list)}
+
+[ECOS 거시경제지표 데이터]
 {ecos_table}
 
-[업종 경제지표 (KOSIS)]
+[KOSIS 업종 경제지표]
 {index_table}
 
 [산업생산지수]
 {production_table}
+
+(위 데이터를 '업종 정보 → 민감유형 → 조회 경제지표 → 경제지표 현황' 순서로 정리하세요.)
 """
+
+    rag_context = company_info.get("rag_context", "")
+    if rag_context:
+        data_summary += f"\n[업로드된 보고서 참고자료]\n{rag_context}\n"
 
     try:
         response = llm.invoke([
