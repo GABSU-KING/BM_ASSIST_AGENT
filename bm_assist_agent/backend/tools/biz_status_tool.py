@@ -6,8 +6,11 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-BIZ_API_KEY = os.getenv("BIZ_API_KEY", "")
 BIZ_STATUS_URL = "https://api.odcloud.kr/api/nts-businessman/v1/status"
+
+
+def _get_biz_api_key() -> str:
+    return os.getenv("BIZ_API_KEY", "")
 
 
 STATUS_MAP = {
@@ -36,8 +39,11 @@ def check_biz_status(biz_no: str) -> dict:
             "message": "사업자등록번호는 10자리여야 합니다.",
         }
 
+    params = {
+        "serviceKey": _get_biz_api_key(),
+        "returnType": "JSON",
+    }
     headers = {
-        "Authorization": f"Infuser {BIZ_API_KEY}",
         "Content-Type": "application/json",
         "Accept": "application/json",
     }
@@ -45,7 +51,7 @@ def check_biz_status(biz_no: str) -> dict:
     payload = {"b_no": [clean_biz_no]}
 
     try:
-        resp = requests.post(BIZ_STATUS_URL, json=payload, headers=headers, timeout=10)
+        resp = requests.post(BIZ_STATUS_URL, params=params, json=payload, headers=headers, timeout=10)
 
         if resp.status_code == 200:
             data = resp.json()
