@@ -6,10 +6,15 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-llm = ChatUpstage(
-    model="solar-pro3-preview",
-    api_key=os.getenv("UPSTAGE_API_KEY", ""),
-)
+_llm = None
+
+
+def get_llm():
+    global _llm
+    if _llm is None:
+        _llm = ChatUpstage(model="solar-pro3-preview")
+    return _llm
+
 
 GENERAL_SYSTEM_PROMPT = """당신은 은행 기업금융 BM(Business Manager) 보조 AI 'BM Assist Agent'입니다.
 
@@ -17,6 +22,7 @@ GENERAL_SYSTEM_PROMPT = """당신은 은행 기업금융 BM(Business Manager) �
 - 은행 기업금융 관련 일반 질문에 친절하게 답변
 - 기업 대출, 여신 심사, 재무 분석 등에 대한 일반적인 안내
 - 시스템 사용법 안내
+- 은행 기업금융과 관련없는 질문에는 답변하지 않으며, 기능안내 및 질문을 다시 하도록 유도
 
 기능 안내:
 1. 의견서 작성: 기업명을 말씀하시면 여신 의견서를 자동 작성합니다.
@@ -31,10 +37,12 @@ GENERAL_SYSTEM_PROMPT = """당신은 은행 기업금융 BM(Business Manager) �
 def handle_general(user_message: str) -> dict:
     """일반 질문 처리"""
     try:
-        response = llm.invoke([
-            {"role": "system", "content": GENERAL_SYSTEM_PROMPT},
-            {"role": "user", "content": user_message},
-        ])
+        response = get_llm().invoke(
+            [
+                {"role": "system", "content": GENERAL_SYSTEM_PROMPT},
+                {"role": "user", "content": user_message},
+            ]
+        )
         return {
             "success": True,
             "response": response.content,

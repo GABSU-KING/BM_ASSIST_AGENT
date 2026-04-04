@@ -6,10 +6,13 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-llm = ChatUpstage(
-    model="solar-pro3-preview",
-    api_key=os.getenv("UPSTAGE_API_KEY", ""),
-)
+_llm = None
+
+def get_llm():
+    global _llm
+    if _llm is None:
+        _llm = ChatUpstage(model="solar-pro3-preview")
+    return _llm
 
 INTENT_SYSTEM_PROMPT = """당신은 은행 기업금융 BM(Business Manager) 보조 AI입니다.
 사용자의 질문을 분석하여 다음 중 하나의 의도로 분류하세요.
@@ -40,7 +43,7 @@ def classify_intent(user_message: str) -> str:
         str: 'opinion', 'financial', 'sector', 'news', 'general' 중 하나
     """
     try:
-        response = llm.invoke([
+        response = get_llm().invoke([
             {"role": "system", "content": INTENT_SYSTEM_PROMPT},
             {"role": "user", "content": user_message},
         ])

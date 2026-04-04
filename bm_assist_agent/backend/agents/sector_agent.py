@@ -8,15 +8,18 @@
 import os
 from langchain_upstage import ChatUpstage
 from dotenv import load_dotenv
-from backend.tools.kosis_tool import get_industry_index, get_industry_production_index, format_kosis_table
+from backend.tools.kosis_tool import get_industry_data, format_kosis_table
 from backend.tools.ecos_tool import get_indicators_for_types, format_indicators_table, TYPE_INDICATORS, INDICATOR_CONFIGS
 
 load_dotenv()
 
-llm = ChatUpstage(
-    model="solar-pro3-preview",
-    api_key=os.getenv("UPSTAGE_API_KEY", ""),
-)
+_llm = None
+
+def get_llm():
+    global _llm
+    if _llm is None:
+        _llm = ChatUpstage(model="solar-pro3-preview")
+    return _llm
 
 # ===== 민감유형 정의 =====
 
@@ -74,11 +77,6 @@ MEDIUM_TO_MAJOR = {
     "90": "R", "91": "R", "94": "S", "95": "S", "96": "S",
 }
 
-# 업종명 → KOSIS 테이블 매핑 (기존 호환)
-INDUSTRY_NAME_MAP = {
-    "C": "제조업", "F": "건설업", "G": "도매업", "H": "운수업",
-    "I": "서비스업", "J": "정보통신업", "K": "서비스업", "L": "서비스업",
-}
 
 
 def _resolve_sensitivity_types(industry_code: str) -> tuple[str, list[str]]:
@@ -146,32 +144,17 @@ def analyze_sector(company_info: dict) -> dict:
     major_code, sensitivity_types = _resolve_sensitivity_types(industry_code)
     type_desc = _build_type_description(sensitivity_types)
 
-    # KOSIS용 업종명 결정
-    kosis_name = INDUSTRY_NAME_MAP.get(major_code, "제조업")
-    if industry_name:
-        for key, val in {"제조": "제조업", "건설": "건설업", "도매": "도매업",
-                         "소매": "소매업", "운수": "운수업", "정보": "정보통신업",
-                         "통신": "정보통신업", "서비스": "서비스업"}.items():
-            if key in industry_name:
-                kosis_name = val
-                break
-
     # 2단계: 유형별 ECOS 거시지표 조회
     ecos_indicators = get_indicators_for_types(sensitivity_types)
     ecos_table = format_indicators_table(ecos_indicators)
 
-    # KOSIS 기존 업종 경제지표도 조회
-    kosis_index = get_industry_index(kosis_name)
-    kosis_production = get_industry_production_index(industry_code)
-    index_table = format_kosis_table(kosis_index)
-    production_table = format_kosis_table(kosis_production)
+    # KOSIS 업종별 생산지수 조회
+    kosis_data = get_industry_data(major_code)
+    production_table = format_kosis_table(kosis_data["production"])
+    service_table = format_kosis_table(kosis_data["service"]) if kosis_data["service"] else ""
+    retail_table = format_kosis_table(kosis_data["retail"]) if kosis_data["retail"] else ""
 
     # 3단계: LLM에 전달할 데이터 구성
-    type_names = ", ".join(
-        f"{st} {SENSITIVITY_TYPES[st]['name']}" for st in sensitivity_types
-    )
-
-    # 조회된 경제지표 목록
     indicator_list = []
     for st in sensitivity_types:
         for key in TYPE_INDICATORS.get(st, []):
@@ -179,9 +162,15 @@ def analyze_sector(company_info: dict) -> dict:
             if cfg and cfg["name"] not in indicator_list:
                 indicator_list.append(cfg["name"])
 
+    kosis_section = f"[KOSIS 전산업생산지수]\n{production_table}"
+    if service_table:
+        kosis_section += f"\n[KOSIS 서비스업생산지수]\n{service_table}"
+    if retail_table:
+        kosis_section += f"\n[KOSIS 소매판매액]\n{retail_table}"
+
     data_summary = f"""[업종 정보]
 업종코드: {industry_code}
-업종명: {industry_name or kosis_name}
+업종명: {industry_name}
 KSIC 대분류: {major_code}
 
 [경제 민감 유형]
@@ -193,11 +182,7 @@ KSIC 대분류: {major_code}
 [ECOS 거시경제지표 데이터]
 {ecos_table}
 
-[KOSIS 업종 경제지표]
-{index_table}
-
-[산업생산지수]
-{production_table}
+{kosis_section}
 
 (위 데이터를 '업종 정보 → 민감유형 → 조회 경제지표 → 경제지표 현황' 순서로 정리하세요.)
 """
@@ -207,7 +192,7 @@ KSIC 대분류: {major_code}
         data_summary += f"\n[업로드된 보고서 참고자료]\n{rag_context}\n"
 
     try:
-        response = llm.invoke([
+        response = get_llm().invoke([
             {"role": "system", "content": SECTOR_ANALYSIS_PROMPT},
             {"role": "user", "content": data_summary},
         ])
@@ -218,12 +203,11 @@ KSIC 대분류: {major_code}
 
     return {
         "success": True,
-        "industry_name": industry_name or kosis_name,
+        "industry_name": industry_name,
         "industry_code": industry_code,
         "major_code": major_code,
         "sensitivity_types": sensitivity_types,
         "analysis": analysis,
         "ecos_table": ecos_table,
-        "index_table": index_table,
         "production_table": production_table,
     }

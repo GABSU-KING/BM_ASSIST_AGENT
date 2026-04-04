@@ -33,8 +33,18 @@ NEWS_ANALYSIS_PROMPT = """당신은 은행 기업금융 BM 보조 AI입니다.
 """
 
 
+NO_NEWS_MESSAGE = """## 긍정적 신호
+- 없음
+
+## 부정적 신호
+- 없음
+
+## 핵심 정리
+최근 1년 이내 해당 기업명이 정확히 포함된 뉴스 기사를 찾을 수 없습니다. 기업명을 다시 확인하시거나, 언론 노출이 적은 기업일 수 있습니다."""
+
+
 def analyze_news(company_info: dict) -> dict:
-    """기업 관련 뉴스 검색 및 분석"""
+    """기업 관련 뉴스 검색 및 분석 (최근 1년, 정확한 기업명 검색)"""
     company_name = company_info.get("company_name", "")
     industry_name = company_info.get("industry_name", "")
 
@@ -42,21 +52,30 @@ def analyze_news(company_info: dict) -> dict:
     if not query:
         return {
             "success": False,
-            "message": "검색할 기업명 또는 업종명이 없습니다.",
-            "analysis": "",
+            "message": "검색할 기업명이 없습니다.",
+            "analysis": NO_NEWS_MESSAGE,
             "news": [],
         }
 
-    news = search_google_news(f"{query} 기업 경제", num_results=10)
+    # 정확한 기업명으로만 검색 (키워드 추가 없음)
+    news = search_google_news(query, num_results=10)
     news_text = format_news_results(news)
+
+    # 뉴스가 없으면 친절하게 안내
+    if not news:
+        return {
+            "success": True,
+            "query": query,
+            "analysis": NO_NEWS_MESSAGE,
+            "news": [],
+            "news_text": f"최근 1년 이내 '{query}' 관련 뉴스를 찾을 수 없습니다.",
+        }
 
     data_summary = f"""검색 대상: {query}
 기업명: {company_name}
 업종: {industry_name}
 
 {news_text}
-
-(답변은 '1. 주요 뉴스 요약', '2. 긍정적/부정적 신호', '3. 핵심정리' 세 항목만 작성.)
 """
 
     try:

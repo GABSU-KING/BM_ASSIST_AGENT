@@ -8,10 +8,13 @@ from backend.agents.sector_agent import analyze_sector
 
 load_dotenv()
 
-llm = ChatUpstage(
-    model="solar-pro3-preview",
-    api_key=os.getenv("UPSTAGE_API_KEY", ""),
-)
+_llm = None
+
+def get_llm():
+    global _llm
+    if _llm is None:
+        _llm = ChatUpstage(model="solar-pro3-preview")
+    return _llm
 
 OPINION_SYSTEM_PROMPT = """당신은 은행 기업금융 여신심사 전문가입니다.
 아래 기업 정보, 재무분석 결과, 업종분석 결과를 종합하여 **여신 의견서**를 작성해주세요.
@@ -84,7 +87,7 @@ def generate_opinion(company_info: dict) -> dict:
 {rag_section}"""
 
     try:
-        response = llm.invoke([
+        response = get_llm().invoke([
             {"role": "system", "content": OPINION_SYSTEM_PROMPT},
             {"role": "user", "content": data_summary},
         ])

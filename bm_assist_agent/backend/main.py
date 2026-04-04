@@ -163,7 +163,7 @@ async def upload_file(
     if not text:
         return {"success": False, "message": f"'{filename}'에서 텍스트를 추출할 수 없습니다.", "doc_id": ""}
 
-    chunks = chunk_text(text, chunk_size=1000, overlap=200)
+    chunks = chunk_text(text, chunk_size=1500, overlap=200)
     result = store_document(company_name, filename, doc_type, chunks, raw_text=text)
 
     return {

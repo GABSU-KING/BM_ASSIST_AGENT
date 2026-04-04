@@ -8,10 +8,13 @@ from backend.tools.biz_status_tool import check_biz_status
 
 load_dotenv()
 
-llm = ChatUpstage(
-    model="solar-pro3-preview",
-    api_key=os.getenv("UPSTAGE_API_KEY", ""),
-)
+_llm = None
+
+def get_llm():
+    global _llm
+    if _llm is None:
+        _llm = ChatUpstage(model="solar-pro3-preview")
+    return _llm
 
 COMPANY_EXTRACT_PROMPT = """당신은 은행 BM 보조 AI입니다.
 사용자의 질문에서 기업 관련 정보를 추출하세요.
@@ -44,7 +47,7 @@ def extract_company_info(user_message: str) -> dict:
         dict: company_info + dart_found, candidates (후보가 여러 개인 경우)
     """
     try:
-        response = llm.invoke([
+        response = get_llm().invoke([
             {"role": "system", "content": COMPANY_EXTRACT_PROMPT},
             {"role": "user", "content": user_message},
         ])

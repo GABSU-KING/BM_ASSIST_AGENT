@@ -6,25 +6,47 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-SERPAPI_KEY = os.getenv("SERPAPI_KEY", "")
+
+def _get_serpapi_key() -> str:
+    return os.getenv("SERPAPI_KEY", "")
+
+
+def _parse_date_within_year(date_str: str) -> bool:
+    """뉴스 날짜 문자열이 최근 1년 이내인지 판별"""
+    if not date_str:
+        return False
+
+    s = date_str.lower().strip()
+
+    # "X year(s) ago" 패턴 → 1년 초과 제외
+    if "year" in s:
+        try:
+            years = int(s.split()[0])
+            return years < 1
+        except Exception:
+            return False
+
+    # 나머지(hour/day/week/month ago, 또는 실제 날짜 문자열)는 1년 이내로 간주
+    return True
 
 
 def search_google_news(query: str, num_results: int = 10) -> list[dict]:
-    """Google News에서 기업/업종 관련 뉴스 검색
+    """Google News에서 기업/업종 관련 뉴스 검색 (최근 1년, 정확한 기업명)
 
     Args:
-        query: 검색어 (기업명 또는 업종명)
+        query: 검색어 (기업명 - 정확히 일치하는 기사만 검색)
         num_results: 결과 수 (기본 10)
 
     Returns:
-        list[dict]: 뉴스 결과 리스트
+        list[dict]: 뉴스 결과 리스트 (최근 1년 이내)
     """
     params = {
         "engine": "google_news",
-        "q": query,
+        "q": f'"{query}"',   # 정확한 기업명 일치 검색
         "gl": "kr",
         "hl": "ko",
-        "api_key": SERPAPI_KEY,
+        "tbs": "qdr:y",      # 최근 1년 이내
+        "api_key": _get_serpapi_key(),
         "num": num_results,
     }
 
@@ -36,11 +58,15 @@ def search_google_news(query: str, num_results: int = 10) -> list[dict]:
         formatted = []
 
         for item in news_results[:num_results]:
+            date_str = item.get("date", "")
+            # 날짜 이중 필터링 (API 파라미터 + 날짜 문자열 파싱)
+            if not _parse_date_within_year(date_str):
+                continue
             formatted.append({
                 "title": item.get("title", ""),
                 "link": item.get("link", ""),
                 "source": item.get("source", {}).get("name", ""),
-                "date": item.get("date", ""),
+                "date": date_str,
                 "snippet": item.get("snippet", ""),
             })
 
@@ -58,7 +84,7 @@ def search_google_web(query: str, num_results: int = 5) -> list[dict]:
         "q": query,
         "gl": "kr",
         "hl": "ko",
-        "api_key": SERPAPI_KEY,
+        "api_key": _get_serpapi_key(),
         "num": num_results,
     }
 

@@ -14,10 +14,13 @@ from backend.tools.dart_tool import get_multi_year_financials, calculate_financi
 
 load_dotenv()
 
-llm = ChatUpstage(
-    model="solar-pro3-preview",
-    api_key=os.getenv("UPSTAGE_API_KEY", ""),
-)
+_llm = None
+
+def get_llm():
+    global _llm
+    if _llm is None:
+        _llm = ChatUpstage(model="solar-pro3-preview")
+    return _llm
 
 FINANCIAL_ANALYSIS_PROMPT = """당신은 은행 기업금융 여신심사 전문 애널리스트입니다.
 아래 재무데이터를 기반으로 정확히 아래 4개 항목만 작성하세요.
@@ -47,11 +50,11 @@ FINANCIAL_ANALYSIS_PROMPT = """당신은 은행 기업금융 여신심사 전문
 """
 
 
-def _to_millions(value: int) -> str:
-    """원 단위 → 백만원 단위 문자열 변환 (콤마 포함)"""
-    if not value:
+def _to_millions(value) -> str:
+    """원 단위 → 백만원 단위 문자열 변환 (콤마 포함). None이면 '데이터 없음'."""
+    if value is None:
         return "데이터 없음"
-    millions = value // 1_000_000
+    millions = int(value) // 1_000_000
     return f"{millions:,}"
 
 
@@ -95,7 +98,7 @@ def analyze_financials(company_info: dict) -> dict:
 {rag_section}"""
 
     try:
-        response = llm.invoke([
+        response = get_llm().invoke([
             {"role": "system", "content": FINANCIAL_ANALYSIS_PROMPT},
             {"role": "user", "content": data_summary},
         ])
@@ -115,28 +118,56 @@ def analyze_financials(company_info: dict) -> dict:
 
 
 def _build_financial_table(company_name: str, financials: dict) -> str:
-    """재무제표 마크다운 테이블 (백만원 단위)"""
+    """재무제표 마크다운 테이블 - 재무상태표 + 포괄손익계산서 (백만원 단위)"""
     years = sorted(financials.keys(), reverse=True)
     if not years:
         return "재무데이터 없음"
 
-    has_any_data = any(bool(financials.get(y)) for y in years)
+    has_any_data = any(
+        any(not k.startswith("_") for k in d.keys())
+        for d in financials.values()
+        if d
+    )
     if not has_any_data:
         return "재무데이터 없음 (해당 연도 사업보고서 미공시)"
 
-    accounts = ["자산총계", "부채총계", "자본총계", "매출액", "영업이익", "당기순이익",
-                "유동자산", "유동부채"]
+    bs_accounts = [
+        ("【재무상태표】", None),
+        ("자산총계", "자산총계"),
+        ("유동자산", "유동자산"),
+        ("현금및현금성자산", "현금및현금성자산"),
+        ("매출채권", "매출채권"),
+        ("재고자산", "재고자산"),
+        ("비유동자산", "비유동자산"),
+        ("부채총계", "부채총계"),
+        ("유동부채", "유동부채"),
+        ("비유동부채", "비유동부채"),
+        ("단기차입금", "단기차입금"),
+        ("자본총계", "자본총계"),
+        ("이익잉여금", "이익잉여금"),
+    ]
 
-    header = f"| 계정과목 | " + " | ".join(f"{y}년" for y in years) + " |"
+    is_accounts = [
+        ("【포괄손익계산서】", None),
+        ("매출액", "매출액"),
+        ("매출원가", "매출원가"),
+        ("영업이익", "영업이익"),
+        ("당기순이익", "당기순이익"),
+    ]
+
+    header = "| 계정과목 | " + " | ".join(f"{y}년" for y in years) + " |"
     separator = "| --- | " + " | ".join(["---:"] * len(years)) + " |"
     rows = [header, separator]
 
-    for acnt in accounts:
+    for label, key in bs_accounts + is_accounts:
+        if key is None:
+            rows.append(f"| **{label}** | " + " | ".join([""] * len(years)) + " |")
+            continue
         vals = []
         for y in years:
-            v = financials.get(y, {}).get(acnt, 0)
-            vals.append(_to_millions(v))
-        rows.append(f"| {acnt} | " + " | ".join(vals) + " |")
+            v = financials.get(y, {}).get(key)
+            vals.append(_to_millions(v) if v is not None else "데이터 없음")
+        rows.append(f"| {label} | " + " | ".join(vals) + " |")
 
     rows.append(f"\n(단위: 백만원, {company_name} 사업보고서 기준)")
     return "\n".join(rows)
@@ -148,10 +179,14 @@ def _build_ratio_table(company_name: str, ratios: dict, financials: dict = None)
     if not years:
         return "재무비율 데이터 없음"
 
+    def _has_financial_data(year_data: dict) -> bool:
+        """실제 재무 데이터(내부 메타키 제외)가 있는지 확인"""
+        return bool(year_data) and any(not k.startswith("_") for k in year_data)
+
     empty_years = set()
     if financials:
         for y in years:
-            if not financials.get(y):
+            if not _has_financial_data(financials.get(y, {})):
                 empty_years.add(y)
 
     ratio_order = [
@@ -183,10 +218,13 @@ def _build_category_table(ratios: dict, financials: dict = None) -> str:
     if not years:
         return "분류 데이터 없음"
 
+    def _has_financial_data(year_data: dict) -> bool:
+        return bool(year_data) and any(not k.startswith("_") for k in year_data)
+
     empty_years = set()
     if financials:
         for y in years:
-            if not financials.get(y):
+            if not _has_financial_data(financials.get(y, {})):
                 empty_years.add(y)
 
     categories = {
