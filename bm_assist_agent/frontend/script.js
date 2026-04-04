@@ -420,8 +420,74 @@ function updateLeftPanel(info) {
 
 function updateResultPanel(data) {
     const area = document.getElementById("resultArea");
-    const html = marked.parse(data.response || "결과가 없습니다.");
-    area.innerHTML = `<div class="markdown-body fade-in-up">${html}</div>`;
+
+    if (data.intent === "news" && data.news_result && Array.isArray(data.news_result.news)) {
+        const newsList = (data.news_result.news || []).slice(0, 5);
+        const companyName = data.company_info?.company_name || data.news_result.query || "";
+
+        let html = `<div class="fade-in-up space-y-4">`;
+
+        // ── 주요 뉴스 섹션 ──
+        html += `
+        <div>
+            <h2 class="text-sm font-bold text-blue-700 mb-2.5 flex items-center gap-1.5 pb-2 border-b border-blue-100">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 12h6"/></svg>
+                주요 뉴스${companyName ? " · " + companyName : ""} <span class="ml-1 text-[11px] font-normal text-gray-400">(${newsList.length}건)</span>
+            </h2>
+            <div class="space-y-2">`;
+
+        if (newsList.length === 0) {
+            html += `<p class="text-xs text-gray-400 py-2">관련 뉴스를 찾을 수 없습니다.</p>`;
+        } else {
+            newsList.forEach((n, i) => {
+                const safeTitle = (n.title || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                const safeSnippet = (n.snippet || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                const safeSource = (n.source || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                const hasLink = n.link && n.link.startsWith("http");
+
+                html += `
+                <div class="bg-gray-50 border border-gray-100 rounded-lg p-3 hover:border-blue-200 hover:bg-blue-50 transition-all group">
+                    <div class="flex items-start gap-2">
+                        <span class="text-xs font-bold text-blue-400 mt-0.5 flex-shrink-0 w-4 text-center">${i + 1}</span>
+                        <div class="min-w-0 flex-1">
+                            ${hasLink
+                                ? `<a href="${n.link}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-gray-800 group-hover:text-blue-700 leading-snug block mb-1.5 hover:underline underline-offset-2">${safeTitle}
+                                    <svg class="inline w-2.5 h-2.5 ml-0.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                   </a>`
+                                : `<p class="text-xs font-semibold text-gray-800 leading-snug mb-1.5">${safeTitle}</p>`
+                            }
+                            <div class="flex items-center gap-2 mb-1">
+                                ${safeSource ? `<span class="text-[10px] bg-blue-50 text-blue-500 px-1.5 py-0.5 rounded font-medium border border-blue-100">${safeSource}</span>` : ""}
+                                ${n.date ? `<span class="text-[10px] text-gray-400">${n.date}</span>` : ""}
+                            </div>
+                            ${safeSnippet ? `<p class="text-[11px] text-gray-500 leading-relaxed line-clamp-2">${safeSnippet}</p>` : ""}
+                        </div>
+                    </div>
+                </div>`;
+            });
+        }
+
+        html += `</div></div>`;
+
+        // ── 신호 분석 섹션 ──
+        if (data.response) {
+            html += `
+            <div class="border-t border-gray-200 pt-4">
+                <h2 class="text-sm font-bold text-blue-700 mb-2.5 flex items-center gap-1.5 pb-2 border-b border-blue-100">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                    신호 분석
+                </h2>
+                <div class="markdown-body">${marked.parse(data.response)}</div>
+            </div>`;
+        }
+
+        html += `</div>`;
+        area.innerHTML = html;
+    } else {
+        const html = marked.parse(data.response || "결과가 없습니다.");
+        area.innerHTML = `<div class="markdown-body fade-in-up">${html}</div>`;
+    }
+
     area.scrollTop = 0;
 }
 
